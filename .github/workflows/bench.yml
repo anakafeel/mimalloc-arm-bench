@@ -1,0 +1,38 @@
+name: bench
+on: [push, workflow_dispatch]
+jobs:
+  bench:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: CPU
+        run: lscpu | grep -E "Model name|Vendor|^CPU\(s\)"; grep -m1 Features /proc/cpuinfo | grep -o atomics
+      - name: Build mimalloc v3.2.8 both ways
+        run: |
+          git clone -q -c advice.detachedHead=false --depth 1 --branch v3.2.8 https://github.com/microsoft/mimalloc.git src
+          for m in default fixed; do
+            f=""; [ $m = fixed ] && f="-DMI_NO_OPT_ARCH=ON"
+            cmake -S src -B b-$m -DCMAKE_BUILD_TYPE=Release $f | grep -i "architecture specific"
+            make -C b-$m -j4 mimalloc mimalloc-test-stress >/dev/null
+          done
+      - name: Stress test (5 runs each, alternating)
+        run: |
+          for i in 1 2 3 4 5; do for m in default fixed; do
+            s=$(date +%s.%N); b-$m/mimalloc-test-stress >/dev/null 2>&1; e=$(date +%s.%N)
+            echo "$m $(echo "$e - $s" | bc)" | tee -a stress.txt
+          done; done
+      - name: Install docling
+        run: |
+          pip install -q uv && uv venv -q && uv pip install -q docling
+          curl -sLo test.pdf https://raw.githubusercontent.com/docling-project/docling/main/tests/data/pdf/2206.01062.pdf
+          .venv/bin/docling test.pdf --to md --output warm >/dev/null 2>&1  # download models
+      - name: Docling convert (3 runs each, alternating)
+        run: |
+          for i in 1 2 3; do for m in default fixed; do
+            s=$(date +%s.%N); LD_PRELOAD=$PWD/b-$m/libmimalloc.so .venv/bin/docling test.pdf --to md --output out-$m >/dev/null 2>&1 || echo "$m FAILED"; e=$(date +%s.%N)
+            echo "$m $(echo "$e - $s" | bc)" | tee -a docling.txt
+          done; done
+      - name: Medians
+        run: |
+          for f in stress docling; do for m in default fixed; do
+            echo "$f $m median: $(grep "^$m " $f.txt | awk '{print $2}' | sort -n | awk '{a[NR]=$1} END{print a[int((NR+1)/2)]}')s"
+          done; done | tee -a $GITHUB_STEP_SUMMARY
