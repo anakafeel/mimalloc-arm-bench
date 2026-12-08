@@ -11,7 +11,7 @@ jobs:
           git clone -q -c advice.detachedHead=false --depth 1 --branch v3.2.8 https://github.com/microsoft/mimalloc.git src
           for m in default fixed; do
             f=""; [ $m = fixed ] && f="-DMI_NO_OPT_ARCH=ON"
-            cmake -S src -B b-$m -DCMAKE_BUILD_TYPE=Release $f | grep -i "architecture specific"
+            cmake -S src -B b-$m -DCMAKE_BUILD_TYPE=Release $f | grep -i "architecture specific" || echo "$m: no arch flags"
             make -C b-$m -j4 mimalloc mimalloc-test-stress >/dev/null
           done
       - name: Stress test (5 runs each, alternating)
