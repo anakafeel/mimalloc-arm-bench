@@ -22,9 +22,9 @@ jobs:
           done; done
       - name: Install docling
         run: |
-          pip install -q uv && uv venv -q && uv pip install -q docling
+          pip install -q uv && uv venv -q && uv pip install -q docling 2>&1 | tail -5
           curl -sLo test.pdf https://raw.githubusercontent.com/docling-project/docling/main/tests/data/pdf/2206.01062.pdf
-          .venv/bin/docling test.pdf --to md --output warm >/dev/null 2>&1  # download models
+          .venv/bin/docling test.pdf --to md --output warm 2>&1 | tail -20  # download models
       - name: Docling convert (3 runs each, alternating)
         run: |
           for i in 1 2 3; do for m in default fixed; do
